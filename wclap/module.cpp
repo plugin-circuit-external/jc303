@@ -27,10 +27,15 @@ struct GuardedPlugin final : JC303
         blocks.fetch_add (1, std::memory_order_relaxed);
         if (busy.exchange (true, std::memory_order_acquire)) // commandsWithoutAudio, once in the moment audio comes back
         {
+            lostMidi = true;
             buffer.clear();
             midi.clear();
             return;
         }
+        if (lostReset.exchange (false))
+            JC303::reset();
+        if (lostMidi.exchange (false))
+            endAllNotes();
         JC303::processBlock (buffer, midi);
         busy.store (false, std::memory_order_release);
 
@@ -49,6 +54,17 @@ struct GuardedPlugin final : JC303
         }
         if (found)
             reset();
+    }
+
+    void reset() override
+    {
+        if (busy.exchange (true, std::memory_order_acquire))
+        {
+            lostReset = true; // done with the next block
+            return;
+        }
+        JC303::reset();
+        busy.store (false, std::memory_order_release);
     }
 
     /** Main thread, about 30 times a second: "generate", "clear", "undo" and pattern offsets wait for the next block. A host
@@ -70,6 +86,7 @@ struct GuardedPlugin final : JC303
 private:
     std::atomic<uint32_t> blocks { 0 };
     std::atomic<bool> busy { false };
+    std::atomic<bool> lostMidi { false }, lostReset { false };
     uint32_t seenBlocks = 0;
     juce::uint32 lastBlock = juce::Time::getMillisecondCounter();
 };

@@ -108,6 +108,7 @@ void GuitarMLAmp::useActiveModel()
                                           (float) processSampleRate);
 
     modelArch = activeModel->arch;
+    applyDriver(); // the drive went to the last model's input, which may be another one
     if (modelArch == ModelArch::LSTM40Cond)
         conditionParam.reset();
 }

@@ -10,11 +10,11 @@ commit = "1bb7e49cd29813db9fdee93659d8de0f42a27743"
 changes = "Built for WebAssembly, with the editor as a separate web module. Overdrive models are loaded outside the audio thread, notes no longer hang when the sequencer or the host stops, and saved patterns stay as they are. The silver knob, the switch and the sequencer buttons are drawn anew. Without own overdrive models and CLAP preset discovery."
 
 [[component]]
-name = "JC303: filters, LFO and output network"
+name = "JC303: filters, oscillators, LFO and output network"
 license = "AGPL-3.0-or-later"
 copyright = ["Copyright (C) 2026 David Lowenfels"]
 note = "part of the plugin"
-paths = ["src/dsp/open303/dfl_ARP4075Filter.cpp", "src/dsp/open303/dfl_ARP4075Filter.h", "src/dsp/open303/dfl_CircuitSolve.h", "src/dsp/open303/dfl_DiodeLadderFilter.cpp", "src/dsp/open303/dfl_DiodeLadderFilter.h", "src/dsp/open303/dfl_FilterType.h", "src/dsp/open303/dfl_LFO.cpp", "src/dsp/open303/dfl_LFO.h", "src/dsp/open303/dfl_MS20Filter.cpp", "src/dsp/open303/dfl_MS20Filter.h", "src/dsp/open303/dfl_ResonanceMap.h", "src/dsp/open303/dfl_RolandFilter.cpp", "src/dsp/open303/dfl_RolandFilter.h", "src/dsp/open303/dfl_SEMFilter.cpp", "src/dsp/open303/dfl_SEMFilter.h", "src/dsp/open303/dfl_TB303OutputNetwork.h", "src/dsp/open303/dfl_WaspFilter.cpp", "src/dsp/open303/dfl_WaspFilter.h"]
+paths = ["src/dsp/open303/dfl_ARP4075Filter.cpp", "src/dsp/open303/dfl_ARP4075Filter.h", "src/dsp/open303/dfl_AlphaJunoOscillator.h", "src/dsp/open303/dfl_AlphaJunoSuperOscillator.h", "src/dsp/open303/dfl_CircuitSolve.h", "src/dsp/open303/dfl_DiodeLadderFilter.cpp", "src/dsp/open303/dfl_DiodeLadderFilter.h", "src/dsp/open303/dfl_DispersionFilter.h", "src/dsp/open303/dfl_DualSubOscillator.h", "src/dsp/open303/dfl_DynamicSmoothingFilter.h", "src/dsp/open303/dfl_FilterType.h", "src/dsp/open303/dfl_LFO.cpp", "src/dsp/open303/dfl_LFO.h", "src/dsp/open303/dfl_MS20Filter.cpp", "src/dsp/open303/dfl_MS20Filter.h", "src/dsp/open303/dfl_PhaseshaperOscillator.h", "src/dsp/open303/dfl_ResonanceMap.h", "src/dsp/open303/dfl_RolandFilter.cpp", "src/dsp/open303/dfl_RolandFilter.h", "src/dsp/open303/dfl_SEMFilter.cpp", "src/dsp/open303/dfl_SEMFilter.h", "src/dsp/open303/dfl_TB303OutputNetwork.h", "src/dsp/open303/dfl_WaspFilter.cpp", "src/dsp/open303/dfl_WaspFilter.h"]
 notice = ["src/dsp/open303/LICENSE-AGPL-3.0"]
 
 [[component]]
@@ -22,7 +22,7 @@ name = "Open303"
 license = "MIT"
 url = "https://sourceforge.net/projects/open303/"
 note = "changed by JC303, and by this port: a list of notes with a fixed size"
-paths = ["src/dsp/open303/GlobalDefinitions.h", "src/dsp/open303/GlobalFunctions.cpp", "src/dsp/open303/GlobalFunctions.h", "src/dsp/open303/rosic_AcidPattern.cpp", "src/dsp/open303/rosic_AcidPattern.h", "src/dsp/open303/rosic_AcidSequencer.cpp", "src/dsp/open303/rosic_AcidSequencer.h", "src/dsp/open303/rosic_AnalogEnvelope.cpp", "src/dsp/open303/rosic_AnalogEnvelope.h", "src/dsp/open303/rosic_BiquadFilter.cpp", "src/dsp/open303/rosic_BiquadFilter.h", "src/dsp/open303/rosic_Complex.cpp", "src/dsp/open303/rosic_Complex.h", "src/dsp/open303/rosic_DecayEnvelope.cpp", "src/dsp/open303/rosic_DecayEnvelope.h", "src/dsp/open303/rosic_EllipticQuarterBandFilter.cpp", "src/dsp/open303/rosic_EllipticQuarterBandFilter.h", "src/dsp/open303/rosic_FourierTransformerRadix2.cpp", "src/dsp/open303/rosic_FourierTransformerRadix2.h", "src/dsp/open303/rosic_FunctionTemplates.cpp", "src/dsp/open303/rosic_FunctionTemplates.h", "src/dsp/open303/rosic_LeakyIntegrator.cpp", "src/dsp/open303/rosic_LeakyIntegrator.h", "src/dsp/open303/rosic_MidiNoteEvent.cpp", "src/dsp/open303/rosic_MidiNoteEvent.h", "src/dsp/open303/rosic_MipMappedWaveTable.cpp", "src/dsp/open303/rosic_MipMappedWaveTable.h", "src/dsp/open303/rosic_NumberManipulations.cpp", "src/dsp/open303/rosic_NumberManipulations.h", "src/dsp/open303/rosic_OnePoleFilter.cpp", "src/dsp/open303/rosic_OnePoleFilter.h", "src/dsp/open303/rosic_Open303.cpp", "src/dsp/open303/rosic_Open303.h", "src/dsp/open303/rosic_RealFunctions.cpp", "src/dsp/open303/rosic_RealFunctions.h", "src/dsp/open303/rosic_TeeBeeFilter.cpp", "src/dsp/open303/rosic_TeeBeeFilter.h"]
+paths = ["src/dsp/open303/dfl_BlendOscillator.cpp", "src/dsp/open303/dfl_BlendOscillator.h", "src/dsp/open303/GlobalDefinitions.h", "src/dsp/open303/GlobalFunctions.cpp", "src/dsp/open303/GlobalFunctions.h", "src/dsp/open303/rosic_AcidPattern.cpp", "src/dsp/open303/rosic_AcidPattern.h", "src/dsp/open303/rosic_AcidSequencer.cpp", "src/dsp/open303/rosic_AcidSequencer.h", "src/dsp/open303/rosic_AnalogEnvelope.cpp", "src/dsp/open303/rosic_AnalogEnvelope.h", "src/dsp/open303/rosic_BiquadFilter.cpp", "src/dsp/open303/rosic_BiquadFilter.h", "src/dsp/open303/rosic_Complex.cpp", "src/dsp/open303/rosic_Complex.h", "src/dsp/open303/rosic_DecayEnvelope.cpp", "src/dsp/open303/rosic_DecayEnvelope.h", "src/dsp/open303/rosic_EllipticQuarterBandFilter.cpp", "src/dsp/open303/rosic_EllipticQuarterBandFilter.h", "src/dsp/open303/rosic_FourierTransformerRadix2.cpp", "src/dsp/open303/rosic_FourierTransformerRadix2.h", "src/dsp/open303/rosic_FunctionTemplates.cpp", "src/dsp/open303/rosic_FunctionTemplates.h", "src/dsp/open303/rosic_LeakyIntegrator.cpp", "src/dsp/open303/rosic_LeakyIntegrator.h", "src/dsp/open303/rosic_MidiNoteEvent.cpp", "src/dsp/open303/rosic_MidiNoteEvent.h", "src/dsp/open303/rosic_MipMappedWaveTable.cpp", "src/dsp/open303/rosic_MipMappedWaveTable.h", "src/dsp/open303/rosic_NumberManipulations.cpp", "src/dsp/open303/rosic_NumberManipulations.h", "src/dsp/open303/rosic_OnePoleFilter.cpp", "src/dsp/open303/rosic_OnePoleFilter.h", "src/dsp/open303/rosic_Open303.cpp", "src/dsp/open303/rosic_Open303.h", "src/dsp/open303/rosic_RealFunctions.cpp", "src/dsp/open303/rosic_RealFunctions.h", "src/dsp/open303/rosic_TeeBeeFilter.cpp", "src/dsp/open303/rosic_TeeBeeFilter.h"]
 notice = ["src/dsp/open303/LICENSE"]
 
 [[component]]
@@ -55,7 +55,7 @@ license = "GPL-3.0-only"
 url = "https://github.com/Chowdhury-DSP/BYOD"
 copyright = ["Jatin Chowdhury and the authors of BYOD"]
 note = "changed by JC303, and by this port: models are built outside the audio thread"
-paths = ["src/dsp/guitarml-byod/processors"]
+paths = ["src/dsp/guitarml-byod/processors", "src/dsp/guitarml-byod/pch.h"]
 notice = ["src/dsp/guitarml-byod/LICENSE"]
 
 [[component]]

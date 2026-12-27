@@ -1534,8 +1534,17 @@ void JC303::reset()
     preVcaOverdrive.reset();
 }
 
+void JC303::endAllNotes()
+{
+    _sequencer.releaseHeldNotes();
+    for (int i = 0; i <= 127; i++)
+        open303Core.noteOn (i, 0, 0);
+}
+
 void JC303::applySeqCommandsWithoutAudio()
 {
+    const juce::SpinLock::ScopedLockType lock (_sequencer.getPatternLock());
+    _sequencer.writeRecorded();
     applySeqCommands();
     applySeqRewrites();
 }
@@ -1672,15 +1681,19 @@ void JC303::renderMidi (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     // before the clock tick — keeps every note event the sequencer emits
     // (including the note-alls-off flush on generate/clear) on the audio
     // thread and inside this buffer's event queue.
-    applySeqCommands();
+    // Never waits for the pattern: while another thread holds it, all of this stays for the next block.
+    if (const juce::SpinLock::ScopedTryLockType lock (_sequencer.getPatternLock()); lock.isLocked())
+    {
+        _sequencer.writeRecorded();
+        applySeqCommands();
+        applySeqRewrites();
+
+        const auto pitchLen  = static_cast<uint8_t>(std::lround (seqPitchLength->load()));
+        if (_sequencer.getPitchLength() != pitchLen)    _sequencer.setPitchLength (pitchLen);
+    }
 
     // 303 CPU interrupt timing is a mod: only active with the mod switch on
     _sequencer.setCpuTiming (*switchModState > 0.5f && *seqCpuTiming > 0.5f);
-
-    applySeqRewrites();
-
-    const auto pitchLen  = static_cast<uint8_t>(std::lround (seqPitchLength->load()));
-    if (_sequencer.getPitchLength() != pitchLen)    _sequencer.setPitchLength (pitchLen);
 
     // MPC-style swing: off-beat 16ths land at seqSwing % of the 8th-note pair
     _sequencer.setSwingPercent (seqSwing->load());
@@ -1834,9 +1847,9 @@ void JC303::renderMidi (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                 // _recHeldNote, i.e. the newly pressed note carries the slide.
                 const bool legato = (_recHeldNote >= 0
                                      && _recHeldNote != message.getNoteNumber());
-                _sequencer.recNote (static_cast<uint8_t> (message.getNoteNumber()),
-                                    message.getVelocity() >= SEQ303_ACCENT_VELOCITY_THRESHOLD,
-                                    legato);
+                _sequencer.queueRecNote (static_cast<uint8_t> (message.getNoteNumber()),
+                                         message.getVelocity() >= SEQ303_ACCENT_VELOCITY_THRESHOLD,
+                                         legato);
                 _recHeldNote = message.getNoteNumber();
             }
             else if (message.isNoteOff() && message.getNoteNumber() == _recHeldNote)
@@ -1849,7 +1862,7 @@ void JC303::renderMidi (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                 // 0 to re-arm before the next 127 can record another rest.
                 if (message.getControllerValue() == 127 && _sustainArmed)
                 {
-                    _sequencer.recRest();
+                    _sequencer.queueRecRest();
                     _sustainArmed = false;
                 }
                 else if (message.getControllerValue() == 0)
@@ -1877,6 +1890,10 @@ void JC303::renderMidi (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
                 open303Core.noteOn (i, 0, 0);
         }
     }
+
+    if (_sequencer.hasRecorded())
+        if (const juce::SpinLock::ScopedTryLockType lock (_sequencer.getPatternLock()); lock.isLocked())
+            _sequencer.writeRecorded();
 
     // Flush any remaining sequencer events after the last MIDI message
     while (seqIdx < _pendingCount)

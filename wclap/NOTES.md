@@ -15,6 +15,8 @@ the module and shared between its instances.
 ## What was changed
 
 - Overdrive models are built on the main thread and swapped in. The original parsed them while playing.
+- An overdrive model without a drive input was 3 dB quieter after a session was opened, until "Drive" moved.
+- The audio thread doesn't wait for the pattern: while the main thread holds it, commands and recorded notes wait for the next block.
 - Nothing is allocated while playing: the list of notes has a fixed size, and the wave table isn't rebuilt without need.
 - Notes hung when the host or the sequencer stopped in the middle of one, here and on the MIDI output.
 - "Generate" and "Clear" act when they are switched on, not when they go off or a state is loaded: that overwrote the saved pattern. Several

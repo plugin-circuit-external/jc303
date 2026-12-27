@@ -70,6 +70,16 @@ public:
         }
     }
     void setDriver (float value) {
+        driver.store (value);
+        applyDriver();
+    }
+
+private:
+    std::atomic<float> driver { -1.0f }; // below 0: not set yet
+    void applyDriver() {
+        const float value = driver.load();
+        if (value < 0.0f)
+            return;
         // audio thread: JUCE 8's base setValue() is the host's own audio-callback write API, so
         // it is safe here; only the per-call ValueTree lookup used to be. Use the pointers cached
         // at construction instead (same write, no lookup).
@@ -78,7 +88,6 @@ public:
             static_cast<juce::AudioProcessorParameter*> (target)->setValue (value);
     }
 
-private:
     struct Model;
     std::unique_ptr<Model> createModel (const chowdsp::json& modelJson, const String& modelName) const;
     void prepareModel (Model& model) const;

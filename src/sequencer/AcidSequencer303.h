@@ -28,6 +28,8 @@
  *
  * ── Thread safety ─────────────────────────────────────────────────────────────
  * All UI-thread setters that touch pattern data acquire _dataLock (SpinLock).
+ * The audio thread never waits for it: whoever calls one of the functions marked "with the pattern's lock" holds it, see
+ * getPatternLock() and JC303::renderMidi().
  * The note stack and step-location are audio-thread-only.
  * _mute and _running are std::atomic.
  */
@@ -491,11 +493,13 @@ public:
         return d;
     }
 
-    /** Rotate the steps in the active length `n` places earlier: step n
+    /** For the functions below that change the pattern "with the pattern's lock". */
+    juce::SpinLock& getPatternLock() { return _dataLock; }
+
+    /** With the pattern's lock. Rotate the steps in the active length `n` places earlier: step n
      *  becomes step 0.  Steps past the length are untouched. */
     void shiftSteps (int n)
     {
-        juce::SpinLock::ScopedLockType lk (_dataLock);
         const int len = _data.stepLength;
         StepData303 old[SEQ303_STEP_MAX];
         std::copy (_data.step, _data.step + len, old);
@@ -503,12 +507,11 @@ public:
             _data.step[i] = old[((i + n) % len + len) % len];
     }
 
-    /** Rotate the pitches through the note steps in the active length: each
+    /** With the pattern's lock. Rotate the pitches through the note steps in the active length: each
      *  note step takes the pitch `n` note steps later.  Rests, ties, accents
      *  and slides stay on their steps. */
     void rotatePitches (int n)
     {
-        juce::SpinLock::ScopedLockType lk (_dataLock);
         int     noteSteps[SEQ303_STEP_MAX];
         uint8_t pitches[SEQ303_STEP_MAX];
         int count = 0;
@@ -522,12 +525,11 @@ public:
             _data.step[noteSteps[k]].note = pitches[((k + n) % count + count) % count];
     }
 
-    /** setPitchLength / getPitchLength — 0 = off; N = the note steps cycle
+    /** setPitchLength (with the pattern's lock) / getPitchLength — 0 = off; N = the note steps cycle
      *  through the first N pitches, carried across bars (polymeter).  The
      *  pitch is derived from the play position, so host seeks stay in phase. */
     void    setPitchLength (uint8_t length)
     {
-        juce::SpinLock::ScopedLockType lk (_dataLock);
         _data.pitchLength = static_cast<uint8_t>(juce::jmin<int> (length, SEQ303_STEP_MAX));
     }
     uint8_t getPitchLength() const { return _data.pitchLength; }   // one byte, read in every block: no lock
@@ -557,11 +559,10 @@ public:
         return true;
     }
 
-    /** Shift every stored step note by `semitones`; refused, leaving the pattern
+    /** With the pattern's lock. Shift every stored step note by `semitones`; refused, leaving the pattern
      *  untouched, unless canTransposeNotes(). */
     bool transposeNotes (int semitones)
     {
-        juce::SpinLock::ScopedLockType lk (_dataLock);
         if (! canTransposeNotes (semitones)) return false;
         for (auto& s : _data.step)
             s.note = static_cast<uint8_t>(s.note + semitones);
@@ -600,7 +601,7 @@ public:
         clearStepDataInternal (fillWithRests);
     }
 
-    /** clearTrack — mirrors Engine303::clearTrack().
+    /** With the pattern's lock. clearTrack — mirrors Engine303::clearTrack().
      *  Mutes the track, clears the note stack, resets all steps to rest,
      *  then unmutes. */
     void clearTrack()
@@ -608,7 +609,6 @@ public:
         setMute (true);
         clearStackInternal (true);
         {
-            juce::SpinLock::ScopedLockType lk (_dataLock);
             clearStepDataInternal (true);
         }
         setMute (false);
@@ -626,10 +626,9 @@ public:
 
     /** Record a note at the current rec cursor and advance it (wraps at track
      *  length). Legato (slide) is used when a note is struck while the previous
-     *  recorded note was still held down. */
+     *  recorded note was still held down. With the pattern's lock. */
     void recNote (uint8_t note, bool accent, bool legato)
     {
-        juce::SpinLock::ScopedLockType lk (_dataLock);
         const uint8_t st = _recStep.load (std::memory_order_relaxed);
         auto& s = _data.step[st];
         s.note   = note;
@@ -661,6 +660,28 @@ public:
     void recRest()
     {
         juce::SpinLock::ScopedLockType lk (_dataLock);
+        recRestLocked();
+    }
+
+    /** Audio thread: a recorded note or rest waits here for writeRecorded(). */
+    void queueRecNote (uint8_t note, bool accent, bool legato) { queueRecorded ({ note, accent, legato, false }); }
+    void queueRecRest()                                        { queueRecorded ({ 0, false, false, true }); }
+
+    /** With the pattern's lock. */
+    void writeRecorded()
+    {
+        for (int i = 0; i < _recordedCount; ++i)
+            if (const auto& r = _recorded[i]; r.rest)
+                recRestLocked();
+            else
+                recNote (r.note, r.accent, r.legato);
+        _recordedCount = 0;
+    }
+    bool hasRecorded() const { return _recordedCount > 0; }
+
+    /** With the pattern's lock. */
+    void recRestLocked()
+    {
         const uint8_t st = _recStep.load (std::memory_order_relaxed);
         auto& s = _data.step[st];
         s.rest   = true;
@@ -714,7 +735,7 @@ public:
         }
     }
 
-    /** acidRandomize — complete port of Engine303::acidRandomize().
+    /** With the pattern's lock. acidRandomize — complete port of Engine303::acidRandomize().
      *
      *  Generates a random pattern across all SEQ303_STEP_MAX steps.
      *
@@ -746,7 +767,6 @@ public:
         clearTrack();
 
         {
-            juce::SpinLock::ScopedLockType lk (_dataLock);
             for (int i = 0; i < SEQ303_STEP_MAX; ++i)
                 if (rollRhythmStep (i, fill, accentProbability, slideProbability, tieProbability))
                     _data.step[i].note = randomNote (fixTones, numberOfTones, lowerNote, rangeNote);
@@ -761,10 +781,9 @@ public:
 
     static constexpr int kUndoDepth = 16;
 
-    /** Snapshot the steps before a destructive edit; clears the redo history. */
+    /** With the pattern's lock, as undo and redo. Snapshot the steps before a destructive edit; clears the redo history. */
     void pushUndo()
     {
-        juce::SpinLock::ScopedLockType lk (_dataLock);
         pushSnapshot (_undo, _undoCount);
         _redoCount = 0;
     }
@@ -777,7 +796,7 @@ public:
     bool canUndo()   const { return undoCount() > 0; }
     bool canRedo()   const { return redoCount() > 0; }
 
-    /** New random pitches on the note steps; rests, ties, accents and slides stay. */
+    /** With the pattern's lock. New random pitches on the note steps; rests, ties, accents and slides stay. */
     void randomizePitches (uint8_t numberOfTones, uint8_t lowerNote, uint8_t rangeNote)
     {
         int8_t fixTones[12];
@@ -786,7 +805,6 @@ public:
         setMute (true);
         clearStackInternal (true);
         {
-            juce::SpinLock::ScopedLockType lk (_dataLock);
             for (auto& st : _data.step)
                 if (! st.rest)
                     st.note = randomNote (fixTones, numberOfTones, lowerNote, rangeNote);
@@ -794,7 +812,7 @@ public:
         setMute (false);
     }
 
-    /** New random rests, ties, accents and slides; the pattern's pitches are
+    /** With the pattern's lock. New random rests, ties, accents and slides; the pattern's pitches are
      *  kept in order and laid onto the new note steps (wrapping), like
      *  editing the time list on a TB-303. */
     void randomizeRhythm (uint8_t fill,
@@ -805,7 +823,6 @@ public:
         setMute (true);
         clearStackInternal (true);
         {
-            juce::SpinLock::ScopedLockType lk (_dataLock);
 
             uint8_t pitches[SEQ303_STEP_MAX];
             int n = 0;
@@ -1586,7 +1603,6 @@ private:
         setMute (true);
         clearStackInternal (true);
         {
-            juce::SpinLock::ScopedLockType lk (_dataLock);
             pushSnapshot (to, toCount);
             const int n = fromCount.load (std::memory_order_relaxed) - 1;
             std::copy (from[n].begin(), from[n].end(), std::begin (_data.step));
@@ -1704,6 +1720,13 @@ private:
     // are single-word atomic; the advance is guarded by _dataLock in recNote/recRest)
     std::atomic<bool>      _recOn   { false };
     std::atomic<uint8_t>   _recStep { 0 };
+
+    // Notes and rests recorded by the audio thread, until it gets the pattern's lock
+    struct Recorded { uint8_t note; bool accent, legato, rest; };
+    static constexpr int   kRecordedSize = 128;
+    Recorded               _recorded[kRecordedSize];
+    int                    _recordedCount { 0 };
+    void queueRecorded (Recorded r) { if (_recordedCount < kRecordedSize) _recorded[_recordedCount++] = r; }
 
     // Harmonizer — writes under _dataLock, reads on audio thread
     Harmonizer             _harmonizer;

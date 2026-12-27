@@ -314,6 +314,9 @@ public:
         Must not run at the same time as processBlock. */
     void applySeqCommandsWithoutAudio();
 
+    // Audio thread: when MIDI was lost, a note-off could be among it
+    void endAllNotes();
+
     /** A program that is chosen already: nothing is loaded. */
     void setShownProgram (int index) { currentProgram = index; }
 
