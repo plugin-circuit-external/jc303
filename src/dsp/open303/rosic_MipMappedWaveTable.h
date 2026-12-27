@@ -76,7 +76,13 @@ namespace rosic
     /** Sets the drive (in dB) for the tanh-shaper for 303-square waveform - internal parameter, to 
     be scrapped eventually. */
     void setTanhShaperDriveFor303Square(double newDrive)
-    { tanhShaperFactor = dB2amp(newDrive); fillWithSquare303(); }
+    {
+      const double newFactor = dB2amp(newDrive);
+      if( newFactor == tanhShaperFactor )
+        return; // called after every change of any parameter
+      tanhShaperFactor = newFactor;
+      fillWithSquare303();
+    }
 
     /** Sets the offset (as raw value for the tanh-shaper for 303-square waveform - internal 
     parameter, to be scrapped eventually. */

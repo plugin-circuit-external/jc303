@@ -1,0 +1,218 @@
+title = "JC303"
+description = "TB-303 bass line synthesizer with a step sequencer, further filter and oscillator models and neural overdrive"
+authors = ["midilab (Romulo Silva)", "David Löwenfels", "Robin Schmidt", "Amadeus Paulussen", "Chris Hixon", "George Rawlinson"]
+license = "GPL-3.0-only AND AGPL-3.0-or-later"
+homepage = "https://github.com/midilab/jc303"
+
+[upstream]
+repository = "https://github.com/midilab/jc303"
+commit = "1bb7e49cd29813db9fdee93659d8de0f42a27743"
+changes = "Built for WebAssembly, with the editor as a separate web module. Overdrive models are loaded outside the audio thread, notes no longer hang when the sequencer or the host stops, and saved patterns stay as they are. Without own overdrive models and CLAP preset discovery."
+
+[[component]]
+name = "JC303: filters, LFO and output network"
+license = "AGPL-3.0-or-later"
+copyright = ["Copyright (C) 2026 David Lowenfels"]
+note = "part of the plugin"
+paths = ["src/dsp/open303/dfl_ARP4075Filter.cpp", "src/dsp/open303/dfl_ARP4075Filter.h", "src/dsp/open303/dfl_CircuitSolve.h", "src/dsp/open303/dfl_DiodeLadderFilter.cpp", "src/dsp/open303/dfl_DiodeLadderFilter.h", "src/dsp/open303/dfl_FilterType.h", "src/dsp/open303/dfl_LFO.cpp", "src/dsp/open303/dfl_LFO.h", "src/dsp/open303/dfl_MS20Filter.cpp", "src/dsp/open303/dfl_MS20Filter.h", "src/dsp/open303/dfl_ResonanceMap.h", "src/dsp/open303/dfl_RolandFilter.cpp", "src/dsp/open303/dfl_RolandFilter.h", "src/dsp/open303/dfl_SEMFilter.cpp", "src/dsp/open303/dfl_SEMFilter.h", "src/dsp/open303/dfl_TB303OutputNetwork.h", "src/dsp/open303/dfl_WaspFilter.cpp", "src/dsp/open303/dfl_WaspFilter.h"]
+notice = ["src/dsp/open303/LICENSE-AGPL-3.0"]
+
+[[component]]
+name = "Open303"
+license = "MIT"
+url = "https://sourceforge.net/projects/open303/"
+note = "changed by JC303, and by this port: a list of notes with a fixed size"
+paths = ["src/dsp/open303/GlobalDefinitions.h", "src/dsp/open303/GlobalFunctions.cpp", "src/dsp/open303/GlobalFunctions.h", "src/dsp/open303/rosic_AcidPattern.cpp", "src/dsp/open303/rosic_AcidPattern.h", "src/dsp/open303/rosic_AcidSequencer.cpp", "src/dsp/open303/rosic_AcidSequencer.h", "src/dsp/open303/rosic_AnalogEnvelope.cpp", "src/dsp/open303/rosic_AnalogEnvelope.h", "src/dsp/open303/rosic_BiquadFilter.cpp", "src/dsp/open303/rosic_BiquadFilter.h", "src/dsp/open303/rosic_Complex.cpp", "src/dsp/open303/rosic_Complex.h", "src/dsp/open303/rosic_DecayEnvelope.cpp", "src/dsp/open303/rosic_DecayEnvelope.h", "src/dsp/open303/rosic_EllipticQuarterBandFilter.cpp", "src/dsp/open303/rosic_EllipticQuarterBandFilter.h", "src/dsp/open303/rosic_FourierTransformerRadix2.cpp", "src/dsp/open303/rosic_FourierTransformerRadix2.h", "src/dsp/open303/rosic_FunctionTemplates.cpp", "src/dsp/open303/rosic_FunctionTemplates.h", "src/dsp/open303/rosic_LeakyIntegrator.cpp", "src/dsp/open303/rosic_LeakyIntegrator.h", "src/dsp/open303/rosic_MidiNoteEvent.cpp", "src/dsp/open303/rosic_MidiNoteEvent.h", "src/dsp/open303/rosic_MipMappedWaveTable.cpp", "src/dsp/open303/rosic_MipMappedWaveTable.h", "src/dsp/open303/rosic_NumberManipulations.cpp", "src/dsp/open303/rosic_NumberManipulations.h", "src/dsp/open303/rosic_OnePoleFilter.cpp", "src/dsp/open303/rosic_OnePoleFilter.h", "src/dsp/open303/rosic_Open303.cpp", "src/dsp/open303/rosic_Open303.h", "src/dsp/open303/rosic_RealFunctions.cpp", "src/dsp/open303/rosic_RealFunctions.h", "src/dsp/open303/rosic_TeeBeeFilter.cpp", "src/dsp/open303/rosic_TeeBeeFilter.h"]
+notice = ["src/dsp/open303/LICENSE"]
+
+[[component]]
+name = "Ooura FFT"
+license = "LicenseRef-Ooura"
+url = "https://www.kurims.kyoto-u.ac.jp/~ooura/fft.html"
+paths = ["src/dsp/open303/fft4g.c"]
+notice = ["wclap/licenses/ooura-fft.txt"]
+
+[[component]]
+name = "pedalevite: all-pass filter"
+license = "WTFPL"
+copyright = ["Laurent de Soras"]
+note = "adapted by JC303"
+paths = ["src/dsp/open303/dfl_AllPass2p.h"]
+notice = ["wclap/licenses/WTFPL.txt"]
+
+[[component]]
+name = "Aciduino V2 sequencer"
+license = "MIT"
+url = "https://github.com/midilab/aciduino"
+copyright = ["Copyright (c) 2022 Romulo Silva"]
+note = "ported by its author"
+paths = ["src/sequencer"]
+notice = ["kit:licenses/MIT.txt"]
+
+[[component]]
+name = "BYOD: GuitarMLAmp"
+license = "GPL-3.0-only"
+url = "https://github.com/Chowdhury-DSP/BYOD"
+copyright = ["Jatin Chowdhury and the authors of BYOD"]
+note = "changed by JC303, and by this port: models are built outside the audio thread"
+paths = ["src/dsp/guitarml-byod/processors"]
+notice = ["src/dsp/guitarml-byod/LICENSE"]
+
+[[component]]
+name = "GuitarML ToneLibrary: 37 overdrive models"
+kind = "samples"
+license = "GPL-3.0-only"
+url = "https://github.com/GuitarML/ToneLibrary"
+copyright = ["Keith Bloemer and contributors, two of the ENGL models by Edoardo Napoli"]
+note = "from Proteus_Tone_Packs.zip of its release v1.0"
+paths = ["src/dsp/guitarml-byod/models/JC303"]
+notice = ["wclap/licenses/GPL-3.0.txt"]
+
+[[component]]
+name = "JC303 artwork"
+kind = "artwork"
+license = "GPL-3.0-only"
+copyright = ["midilab and contributors"]
+note = "part of the plugin"
+paths = ["src/gui/midilabv2/resources/jc-303-gui.png", "src/gui/midilabv2/resources/jc-303-gui-background.png", "src/gui/midilabv2/resources/knob_large_silver.png", "src/gui/midilabv2/resources/switch.png", "src/gui/midilabv2/resources/sequencer-button1.png", "src/gui/midilabv2/resources/sequencer-button2.png", "src/gui/midilabv2/resources/sequencer_step_selector.png", "src/gui/midilabv2/resources/jc303-mod-knob.png"]
+notice = ["wclap/licenses/GPL-3.0.txt"]
+
+[[component]]
+name = "Press Start 2P"
+kind = "font"
+license = "OFL-1.1"
+paths = ["src/gui/midilabv2/resources/PressStart2PRegular.ttf"]
+notice = ["src/gui/midilabv2/resources/_fonts/press-start-2p/OFL.txt"]
+
+[[component]]
+name = "Factory presets"
+kind = "artwork"
+license = "GPL-3.0-only"
+copyright = ["midilab and contributors"]
+note = "part of the plugin"
+paths = ["src/presets/factory"]
+notice = ["wclap/licenses/GPL-3.0.txt"]
+
+[[component]]
+name = "chowdsp_utils (data structures, DSP utilities, filters, plugin base)"
+license = "GPL-3.0-only"
+url = "https://github.com/Chowdhury-DSP/chowdsp_utils"
+revision = "ffc70ba3"
+copyright = ["Copyright (c) Jatin Chowdhury, Chowdhury DSP"]
+paths = ["modules/chowdsp_utils/modules/dsp/chowdsp_dsp_data_structures", "modules/chowdsp_utils/modules/dsp/chowdsp_dsp_utils", "modules/chowdsp_utils/modules/dsp/chowdsp_filters", "modules/chowdsp_utils/modules/plugin/chowdsp_plugin_base"]
+notice = ["wclap/licenses/GPL-3.0.txt"]
+
+[[component]]
+name = "chowdsp_utils (the other modules)"
+license = "BSD-3-Clause"
+url = "https://github.com/Chowdhury-DSP/chowdsp_utils"
+revision = "ffc70ba3"
+copyright = ["Copyright (c) Jatin Chowdhury, Chowdhury DSP"]
+paths = ["modules/chowdsp_utils/modules/common", "modules/chowdsp_utils/modules/dsp/chowdsp_buffers", "modules/chowdsp_utils/modules/dsp/chowdsp_math", "modules/chowdsp_utils/modules/dsp/chowdsp_simd", "modules/chowdsp_utils/modules/plugin/chowdsp_parameters"]
+notice = ["kit:licenses/BSD-3-Clause.txt"]
+
+[[component]]
+name = "RTNeural"
+license = "BSD-3-Clause"
+url = "https://github.com/jatinchowdhury18/RTNeural"
+revision = "04cb333b"
+paths = ["modules/RTNeural/RTNeural"]
+notice = ["modules/RTNeural/LICENSE"]
+
+[[component]]
+name = "math_approx"
+license = "BSD-3-Clause"
+url = "https://github.com/Chowdhury-DSP/math_approx"
+revision = "0c68d4d1"
+paths = ["modules/math_approx/include"]
+notice = ["modules/math_approx/LICENSE"]
+
+[[component]]
+name = "Eigen 3.4.90"
+license = "MPL-2.0"
+url = "https://gitlab.com/libeigen/eigen"
+paths = ["modules/RTNeural/modules/Eigen"]
+notice = ["wclap/licenses/Eigen-MPL-2.0.txt"]
+
+[[component]]
+name = "xsimd"
+license = "BSD-3-Clause"
+url = "https://github.com/xtensor-stack/xsimd"
+paths = ["modules/RTNeural/modules/xsimd", "modules/chowdsp_utils/modules/dsp/chowdsp_simd/third_party/xsimd"]
+notice = ["modules/RTNeural/modules/xsimd/LICENSE"]
+
+[[component]]
+name = "JSON for Modern C++"
+license = "MIT"
+url = "https://github.com/nlohmann/json"
+paths = ["modules/chowdsp_utils/modules/common/chowdsp_json/third_party/nlohmann", "modules/RTNeural/modules/json"]
+notice = ["wclap/licenses/json-MIT.txt"]
+
+[[component]]
+name = "ea_variant"
+license = "BSL-1.0"
+url = "https://github.com/eyalamirmusic/Variant"
+revision = "3fce49cf"
+paths = ["modules/ea_variant"]
+notice = ["modules/ea_variant/LICENSE"]
+
+[[component]]
+name = "Magic Enum and Nameof"
+license = "MIT"
+url = "https://github.com/Neargye/magic_enum"
+paths = ["modules/chowdsp_utils/modules/common/chowdsp_reflection/third_party/magic_enum", "modules/chowdsp_utils/modules/common/chowdsp_reflection/third_party/nameof"]
+notice = ["modules/chowdsp_utils/modules/common/chowdsp_reflection/third_party/magic_enum/LICENSE", "modules/chowdsp_utils/modules/common/chowdsp_reflection/third_party/nameof/LICENSE"]
+
+[[component]]
+name = "Boost.PFR"
+license = "BSL-1.0"
+url = "https://github.com/apolukhin/pfr_non_boost"
+note = "without Boost"
+paths = ["modules/chowdsp_utils/modules/common/chowdsp_reflection/third_party/pfr"]
+notice = ["modules/chowdsp_utils/modules/common/chowdsp_reflection/third_party/pfr/LICENSE_1_0.txt"]
+
+[[component]]
+name = "types_list"
+license = "BSD-3-Clause"
+url = "https://github.com/jatinchowdhury18/types_list"
+paths = ["modules/chowdsp_utils/modules/common/chowdsp_core/third_party/types_list"]
+notice = ["modules/chowdsp_utils/modules/common/chowdsp_core/third_party/types_list/LICENSE"]
+
+[[component]]
+name = "span lite"
+license = "BSL-1.0"
+url = "https://github.com/martinmoene/span-lite"
+paths = ["modules/chowdsp_utils/modules/common/chowdsp_core/third_party/span-lite"]
+notice = ["modules/chowdsp_utils/modules/common/chowdsp_core/third_party/span-lite/LICENSE.txt"]
+
+[[component]]
+name = "short_alloc"
+license = "MIT"
+url = "https://howardhinnant.github.io/stack_alloc.html"
+copyright = ["Copyright (c) 2015 Howard Hinnant"]
+paths = ["modules/chowdsp_utils/modules/common/chowdsp_data_structures/third_party/short_alloc.h"]
+notice = ["modules/chowdsp_utils/modules/common/chowdsp_data_structures/third_party/short_alloc.h:4-24"]
+
+[[component]]
+name = "rocket"
+license = "LicenseRef-Public-Domain"
+url = "https://github.com/tripleslash/rocket"
+copyright = ["Michael Bleis"]
+paths = ["modules/chowdsp_utils/modules/common/chowdsp_listeners/third_party/rocket.hpp"]
+notice = ["modules/chowdsp_utils/modules/common/chowdsp_listeners/third_party/rocket.hpp"]
+
+[[component]]
+name = "moodycamel's queues"
+license = "BSD-2-Clause AND Zlib"
+url = "https://github.com/cameron314/readerwriterqueue"
+note = "with Jeff Preshing's semaphore, under the zlib licence"
+paths = ["modules/chowdsp_utils/modules/dsp/chowdsp_dsp_data_structures/third_party/moodycamel"]
+notice = ["modules/chowdsp_utils/modules/dsp/chowdsp_dsp_data_structures/third_party/moodycamel/LICENSE.md", "modules/chowdsp_utils/modules/dsp/chowdsp_dsp_data_structures/third_party/moodycamel/atomicops.h:440-462"]
+
+[[component]]
+name = "GCE-Math"
+license = "Apache-2.0"
+url = "https://github.com/kthohr/gcem"
+copyright = ["Copyright 2016-2022 Keith O'Hara", "This product includes software developed by Keith O'Hara (http://www.kthohr.com)"]
+paths = ["modules/chowdsp_utils/modules/dsp/chowdsp_math/third_party/gcem"]
+notice = ["modules/chowdsp_utils/modules/dsp/chowdsp_math/third_party/gcem/LICENSE"]

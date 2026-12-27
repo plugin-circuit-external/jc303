@@ -34,6 +34,7 @@ juce::File factoryPresetsDirectory();             // <Documents>/midilab/JC303/p
 // Banks: the factory presets come from the "factory" subdirectory of the presets folder; any other
 // subdirectory the user creates there (each holding its own *.json presets) is a selectable bank.
 juce::StringArray presetBanks();                  // "factory" first, then the other directories, alphabetical
+void reloadPresetBank();                          // the current bank again, its files have changed
 void loadPresetBank (const juce::String& name);   // clear presets from memory, then load the bank's *.json
 juce::String currentPresetBank();                 // "factory" unless loadPresetBank was called
 

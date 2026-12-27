@@ -203,6 +203,11 @@ void loadPresetBank (const juce::String& name)
     reloadBank (currentBankDir(), true);
 }
 
+void reloadPresetBank()
+{
+    reloadBank (currentBankDir(), true);
+}
+
 juce::String currentPresetBank()
 {
     return currentBank;

@@ -32,7 +32,7 @@
 
 #include <list>
 
-using namespace std; // for the noteList
+using namespace std;
 
 namespace rosic
 {
@@ -527,6 +527,9 @@ namespace rosic
     /** Turns all possibly running notes off. */
     void allNotesOff();
 
+    /** Silence at once, as before the first note. */
+    void reset();
+
     /** Sets the pitchbend value in semitones. */
     void setPitchBend(double newPitchBend);
 
@@ -848,7 +851,7 @@ namespace rosic
     }
     bool lfoEnabled = false;  // master LFO processing switch
 
-    list<MidiNoteEvent> noteList;
+    MidiNoteList noteList;
 
   };
 

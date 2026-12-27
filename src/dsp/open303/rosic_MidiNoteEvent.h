@@ -78,6 +78,48 @@ namespace rosic
 
   };
 
+  /**
+
+  The held notes, the newest first. Of each key there is one at most, so it never needs more memory (std::list
+  allocates on the audio thread).
+
+  */
+
+  class MidiNoteList
+  {
+
+  public:
+
+    bool empty() const { return numNotes == 0; }
+
+    const MidiNoteEvent& front() const { return notes[numNotes-1]; }
+
+    void clear() { numNotes = 0; }
+
+    void remove(const MidiNoteEvent& note)
+    {
+      int kept = 0;
+      for(int i=0; i<numNotes; i++)
+        if( !(notes[i] == note) )
+          notes[kept++] = notes[i];
+      numNotes = kept;
+    }
+
+    void push_front(const MidiNoteEvent& note)
+    {
+      remove(note);
+      if( numNotes < maxNotes )
+        notes[numNotes++] = note;
+    }
+
+  protected:
+
+    static const int maxNotes = 128;
+    MidiNoteEvent notes[maxNotes];
+    int numNotes = 0;
+
+  };
+
 } // end namespace rosic
 
 #endif // MidiNoteEvent_h

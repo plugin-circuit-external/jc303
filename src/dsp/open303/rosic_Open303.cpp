@@ -472,6 +472,19 @@ void Open303::allNotesOff()
   currentVel  = 0;
 }
 
+void Open303::reset()
+{
+  allNotesOff();
+  rc1.reset();
+  rc2.reset();
+  resetFilters();
+  ampDeClicker.reset();
+  muteMorph          = 0.0;
+  reverseNoteMorph   = 0.0;
+  accentGateSmoothed = 0.0;
+  idle               = true;
+}
+
 void Open303::triggerNote(int noteNumber, bool hasAccent)
 {
   // retrigger osc and reset filter buffers only if amplitude is near zero (to avoid clicks):

@@ -173,20 +173,20 @@ namespace rosic
     int na = abs(numPositions);
     while( na > length )
       na -=length;
-    T *tmp = new T[na];
-    if( numPositions < 0 )
+    // without memory of its own: a changed square drive gets here in the audio thread
+    auto reverse = [buffer](int begin, int end)
     {
-      memcpy(  tmp,                buffer,              na*sizeof(T));
-      memmove( buffer,            &buffer[na], (length-na)*sizeof(T));
-      memcpy( &buffer[length-na],  tmp,                 na*sizeof(T));
-    }
-    else if( numPositions > 0 )
-    {
-      memcpy(  tmp,        &buffer[length-na],          na*sizeof(T));
-      memmove(&buffer[na],  buffer,            (length-na)*sizeof(T));
-      memcpy(  buffer,      tmp,                        na*sizeof(T));
-    }
-    delete[] tmp;
+      while( begin < --end )
+      {
+        const T tmp = buffer[begin];
+        buffer[begin++] = buffer[end];
+        buffer[end] = tmp;
+      }
+    };
+    const int first = numPositions < 0 ? na : length-na; // what comes first afterwards
+    reverse(0, first);
+    reverse(first, length);
+    reverse(0, length);
   }
 
   template <class T>

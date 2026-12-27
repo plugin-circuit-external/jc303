@@ -10,8 +10,16 @@
 using namespace rosic;
 using namespace dfl;
 
+// Built as a WebCLAP in two halves: the engine without an editor (JC303_HEADLESS) and the editor with a JC303
+// that never plays (JC303_PAGE)
+#define JC303_WEBCLAP (JC303_HEADLESS || JC303_PAGE)
+
 // GuitarML BYOD implementation
+#if JC303_PAGE
+#include "GuitarMLAmpStub.h"
+#else
 #include "dsp/guitarml-byod/processors/drive/GuitarMLAmp.h"
+#endif
 
 // Aciduino Sequencer
 #include "sequencer/AcidSequencer303.h"
@@ -184,6 +192,7 @@ public:
     //==============================================================================
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
+    void reset() override;
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -283,12 +292,28 @@ public:
 
     // ── Sequencer UI→audio command channel ────────────────────────────────────
     enum class SeqCommand : int { None = 0, Play, Stop, Generate, Clear, GeneratePitches, GenerateRhythm, Undo, Redo };
-    void seqCommand (SeqCommand command) { _seqCommand.store (static_cast<int>(command), std::memory_order_release); }
+    /** Up to eight commands wait for the next block, in their order. */
+    void seqCommand (SeqCommand command)
+    {
+        auto waiting = _seqCommands.load (std::memory_order_relaxed);
+        while (! _seqCommands.compare_exchange_weak (waiting, (waiting << 4) | static_cast<uint32_t>(command), std::memory_order_acq_rel)) {}
+    }
+
+    /** The waiting commands, four bits each with the oldest in the highest ones, for whoever passes them on. */
+    uint32_t takeSeqCommands() { return _seqCommands.exchange (0, std::memory_order_acq_rel); }
+    /** Applies the commands and pattern offsets that wait for the next block, for a host that doesn't process.
+        Must not run at the same time as processBlock. */
+    void applySeqCommandsWithoutAudio();
+
+    /** A program that is chosen already: nothing is loaded. */
+    void setShownProgram (int index) { currentProgram = index; }
 
     // ── Custom tuning (AnaMark .tun), message thread only ─────────────────────
     /** Returns false and leaves the current map in place if the file is invalid. */
     bool loadTuningFile (const juce::File& file, juce::String& errorMessage);
     void resetTuning();
+    void writeTuning (juce::OutputStream&) const;
+    void readTuning (juce::InputStream&);
     juce::String getTuningName() const { const juce::ScopedLock sl (stateLock); return juce::String (tuningState.getName()); }
     bool isCustomTuningActive() const  { const juce::ScopedLock sl (stateLock); return tuningState.isCustom(); }
 
@@ -306,6 +331,7 @@ private:
     // flushes) always run on the audio thread.  Setting it from the message
     // thread keeps sequencer + Open303 state single-threaded while running.
     void applySeqCommands();
+    void applySeqCommand (SeqCommand cmd);
     void applySeqRewrites();
     void resetSeqOffsets (int mask);
     void handleAsyncUpdate() override;
@@ -345,6 +371,7 @@ private:
     static constexpr int kPendingMax = 64;
     PendingNote  _pendingNotes[kPendingMax];
     int          _pendingCount { 0 };
+    uint64_t     _lateNoteOffs[2] {};   // note-offs beyond these slots, a bit per note
 
     // Tracks host play state across buffers to detect start/stop edges
     bool _wasHostPlaying { false };
@@ -463,7 +490,8 @@ private:
 
     // Pending sequencer command set by parameterChanged, applied by the audio
     // thread in renderMidi (see applySeqCommands).
-    std::atomic<int> _seqCommand { static_cast<int>(SeqCommand::None) };
+    std::atomic<uint32_t> _seqCommands { 0 };   // four bits each, see seqCommand()
+    std::atomic<bool> _loadingState { false };
 
     // custom tuning name / path / frequencies for the UI and project state;
     // the audio thread reads the copy installed into open303Core

@@ -2,7 +2,9 @@
 
 #include "JC303.h"
 #include "dsp/tuning/TuningFileLoader.h"
+#if ! JC303_HEADLESS
 #include GUI_THEME_HEADER
+#endif
 #include "Presets.h"
 
 #include <clap/factory/preset-discovery.h>
@@ -563,7 +565,9 @@ JC303::JC303()
     setParameter(OVERDRIVE_DISPERSE, *overdriveDisperse);
 
     // presets and overdrive models
+   #if ! JC303_WEBCLAP
     setupDataDirectories();
+   #endif
     //installTones();
     //loadOverdriveTones();
 
@@ -645,6 +649,8 @@ JC303::JC303()
     {
         if (_pendingCount < kPendingMax)
             _pendingNotes[_pendingCount++] = { ev.type, ev.note, ev.velocity, ev.sampleOffset, ev.mute, ev.hammer, ev.reverse, ev.gateSamples };
+        else if (ev.type == Acid303EventType::NoteOff)
+            _lateNoteOffs[(ev.note >> 6) & 1] |= uint64_t { 1 } << (ev.note & 63);
     };
 
     // Sequence defaults: push the APVTS startup values into the engine.  A
@@ -663,7 +669,9 @@ JC303::JC303()
         _sequencer.setTrackLength((uint8_t) lp->get());
 
     // Seed the user's presets directory from the embedded copies on first run, then load the factory presets.
+   #if ! JC303_HEADLESS   // the page has the presets
     ensureFactoryPresets();
+   #endif
 }
 
 JC303::~JC303()
@@ -754,19 +762,24 @@ void JC303::parameterChanged(const juce::String& parameterID, float newValue)
     }
 
     // Sequencer transport/edit commands bypass the deferred DSP path: play/stop/generate/clear are
-    // queued through _seqCommand and consumed on the audio thread by applySeqCommands().
+    // queued through seqCommand() and consumed on the audio thread by applySeqCommands().
+   #if JC303_PAGE   // the engine gets the same parameters and obeys them itself
+    if (parameterID == "seqPlayState" || parameterID == "seqGenerate" || parameterID == "seqClear")
+        return;
+   #endif
     if (parameterID == "seqPlayState") {
-        _seqCommand.store (newValue > 0.5f ? static_cast<int>(SeqCommand::Play)
-                                           : static_cast<int>(SeqCommand::Stop),
-                           std::memory_order_release);
+        seqCommand (newValue > 0.5f ? SeqCommand::Play : SeqCommand::Stop);
         return;
     }
     else if (parameterID == "seqGenerate") {
-        _seqCommand.store (static_cast<int>(SeqCommand::Generate), std::memory_order_release);
+        // Only the press, and never while a state is loaded: it would replace the state's pattern
+        if (newValue > 0.5f && ! _loadingState.load (std::memory_order_relaxed))
+            seqCommand (SeqCommand::Generate);
         return;
     }
     else if (parameterID == "seqClear") {
-        _seqCommand.store (static_cast<int>(SeqCommand::Clear), std::memory_order_release);
+        if (newValue > 0.5f && ! _loadingState.load (std::memory_order_relaxed))
+            seqCommand (SeqCommand::Clear);
         return;
     }
     //else if (parameterID == "seqHarmonizer") {
@@ -922,12 +935,15 @@ void JC303::setModKnob (int knob, const juce::String& paramID)
 
 void JC303::applySeqCommands()
 {
-    const int cmd = _seqCommand.exchange (static_cast<int>(SeqCommand::None),
-                                          std::memory_order_acq_rel);
-    if (cmd == static_cast<int>(SeqCommand::None))
-        return;
+    // The oldest command is in the highest four bits that aren't zero
+    const auto commands = _seqCommands.exchange (0, std::memory_order_acq_rel);
+    for (int shift = 28; shift >= 0; shift -= 4)
+        applySeqCommand (static_cast<SeqCommand> ((commands >> shift) & 15u));
+}
 
-    switch (static_cast<SeqCommand>(cmd))
+void JC303::applySeqCommand (SeqCommand cmd)
+{
+    switch (cmd)
     {
     case SeqCommand::Play:
         _sequencer.start();
@@ -994,8 +1010,8 @@ void JC303::applySeqCommands()
         _sequencerMuted.store (true, std::memory_order_release);
         for (int i = 0; i <= 127; i++)
             open303Core.noteOn (i, 0, 0);
-        if (static_cast<SeqCommand>(cmd) == SeqCommand::Undo) _sequencer.undo();
-        else                                                  _sequencer.redo();
+        if (cmd == SeqCommand::Undo) _sequencer.undo();
+        else                         _sequencer.redo();
         _sequencerMuted.store (false, std::memory_order_release);
         break;
 
@@ -1491,21 +1507,50 @@ void JC303::prepareToPlay (double sampleRate, int samplesPerBlock)
     // ── Sequencer ─────────────────────────────────────────────────────────────
     // 960 PPQN is the JUCE default and is compatible with all major DAWs.
     // The sequencer adapts all pulse maths to this resolution.
+    // Note-offs that wait for the next block (see releaseResources) stay.
     _sequencer.prepare (sampleRate, 960.0);
-    _pendingCount     = 0;
     _wasHostPlaying   = false;
     _hostStoppedSeconds = 0.0;
     _recHeldNote      = -1;
     _sustainArmed     = true;
     _recWasOn         = false;
-    _midiOut.ensureSize (static_cast<size_t> (juce::jmax (64, samplesPerBlock * 4)));
+    _midiOut.ensureSize (static_cast<size_t> ((kPendingMax + 128) * 16));
 }
 
 void JC303::releaseResources()
 {
-    // Stop sequencer and flush any held notes when playback stops
+    // Stop sequencer and flush any held notes when playback stops. Its note-offs go out with the next block.
     _sequencer.stop();
-    _pendingCount = 0;
+    open303Core.allNotesOff();
+}
+
+void JC303::reset()
+{
+    _sequencer.releaseHeldNotes();
+    open303Core.reset();
+}
+
+void JC303::applySeqCommandsWithoutAudio()
+{
+    applySeqCommands();
+    applySeqRewrites();
+}
+
+void JC303::writeTuning (juce::OutputStream& out) const
+{
+    const juce::ScopedLock sl (stateLock);
+    out.writeString (juce::String (tuningState.getName()));
+    out.writeString (juce::String (tuningState.getSourcePath()));
+    out.writeString (tuningState.isCustom() ? juce::String (tuningState.frequenciesToString()) : juce::String());
+}
+
+void JC303::readTuning (juce::InputStream& in)
+{
+    const auto name = in.readString(), path = in.readString(), frequencies = in.readString();
+    const juce::ScopedLock sl (stateLock);
+    if (! tuningState.loadFromCsv (frequencies.toStdString(), name.toStdString(), path.toStdString()))
+        tuningState.setEqualTemperament (440.0);
+    open303Core.installPitchMap (tuningState.getFrequencies());
 }
 
 bool JC303::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -1617,7 +1662,6 @@ void JC303::renderMidi (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
     _wasHostPlaying = hostIsPlaying;
 
     // ── Tick sequencer — populates _pendingNotes[] via the callback ───────────
-    _pendingCount = 0;
 
     // Apply any sequencer command queued from the UI thread (play/stop/
     // generate/clear).  Running here — after the pending queue was reset and
@@ -1823,7 +1867,7 @@ void JC303::renderMidi (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         {
             open303Core.noteOn (message.getNoteNumber(), 0, 0);
         }
-        else if (message.isAllNotesOff())
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
         {
             for (int i = 0; i <= 127; i++)
                 open303Core.noteOn (i, 0, 0);
@@ -1845,6 +1889,15 @@ void JC303::renderMidi (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi
         dispatchSeqNote (ev);
         ++seqIdx;
     }
+
+    // From here on the queue collects for the next block
+    _pendingCount = 0;
+
+    // Note-offs that found no room in the queue
+    for (int note = 0; note < 128; ++note)
+        if ((_lateNoteOffs[note >> 6] >> (note & 63)) & 1)
+            dispatchSeqNote ({ Acid303EventType::NoteOff, static_cast<uint8_t>(note), 0, numSamples - 1 });
+    _lateNoteOffs[0] = _lateNoteOffs[1] = 0;
 
     // Render remaining samples
     render303 (buffer, currentSample, numSamples);
@@ -1916,6 +1969,12 @@ void JC303::processBlock (juce::AudioBuffer<float>& buffer,
 
 int JC303::loadOverdriveTones()
 {
+   #if JC303_WEBCLAP   // the built-in models only: the parameter's range must be the same in the page and the engine
+    guitarML.setModelList ({}, {});
+    preVcaOverdrive.amp.setModelList ({}, {});
+    return guitarML.getModelListSize();
+   #endif
+
     setupDataDirectories();
     if (userAppDataDirectory_tones.isDirectory())
     {
@@ -1962,6 +2021,10 @@ void JC303::installTones()
 }
 
 //==============================================================================
+#if JC303_HEADLESS
+bool JC303::hasEditor() const { return false; }
+juce::AudioProcessorEditor* JC303::createEditor() { return nullptr; }
+#else
 bool JC303::hasEditor() const
 {
     return true;
@@ -1971,6 +2034,7 @@ juce::AudioProcessorEditor* JC303::createEditor()
 {
     return new JC303Editor (*this, parameters);
 }
+#endif
 
 //==============================================================================
 // The pattern and custom tuning are serialised as their own XML children; keep them
@@ -2075,11 +2139,17 @@ void JC303::setStateInformation (const void* data, int sizeInBytes)
         {
             auto newState = juce::ValueTree::fromXml (*xmlState);
             stripSerialisedChildren (newState);
+            // a value that isn't a number (a damaged state) keeps its parameter as it is
+            for (int i = newState.getNumChildren(); --i >= 0;)
+                if (! std::isfinite ((double) newState.getChild (i).getProperty ("value")))
+                    newState.removeChild (i, nullptr);
+            _loadingState = true;
             parameters.replaceState (newState);
+            _loadingState = false;
 
             // ── Restore sequencer sync state ──────────────────────────────────
             // SyncMode/StartMode/Tempo live in the APVTS params only; replaceState
-            // does not fire parameterChanged, so push them into the engine here.
+            // fires parameterChanged only for values that change, so push them into the engine here.
             if (auto* sm = dynamic_cast<juce::AudioParameterChoice*>(parameters.getParameter("seqSyncMode")))
                 _sequencer.setSyncMode((AcidSequencer303::SyncMode) sm->getIndex());
             if (auto* sm = dynamic_cast<juce::AudioParameterChoice*>(parameters.getParameter("seqStartMode")))
@@ -2095,7 +2165,7 @@ void JC303::setStateInformation (const void* data, int sizeInBytes)
             if (seqXml != nullptr)
             {
                 _sequencer.setTrackLength (static_cast<uint8_t>
-                                            (seqXml->getIntAttribute ("stepLength", SEQ303_STEP_MAX)));
+                                            (juce::jlimit (1, SEQ303_STEP_MAX, seqXml->getIntAttribute ("stepLength", SEQ303_STEP_MAX))));
 
                 // Mirror the AcidSeq303 child (source of truth for length) into the
                 // APVTS params so the UI, LEN knob and the saved param state agree.
@@ -2113,7 +2183,7 @@ void JC303::setStateInformation (const void* data, int sizeInBytes)
                     if (i >= 0 && i < SEQ303_STEP_MAX)
                     {
                         _sequencer.setStepData (i, static_cast<uint8_t>
-                                                    (stepXml->getIntAttribute ("note",   SEQ303_DEFAULT_NOTE)));
+                                                    (juce::jlimit (0, 127, stepXml->getIntAttribute ("note", SEQ303_DEFAULT_NOTE))));
                         _sequencer.setRest   (i, stepXml->getIntAttribute ("rest",   1) != 0);
                         _sequencer.setAccent (i, stepXml->getIntAttribute ("accent", 0) != 0);
                         _sequencer.setSlide  (i, stepXml->getIntAttribute ("slide",  0) != 0);

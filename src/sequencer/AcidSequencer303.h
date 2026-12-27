@@ -38,6 +38,7 @@
 #include <cstring>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <random>
 
 #include "Harmonizer.h"
@@ -193,7 +194,7 @@ public:
         updateSamplesPerTick();
         _sampleAccum     = 0.0;
         _tickCounter     = 0;
-        _lastHostTick    = -1;
+        _lastHostTick    = kNoTick;
         _lastHostPpq     = -1.0;
         _hostPpqStallCount = 0;
         _lastMode        = _syncMode.load (std::memory_order_relaxed);
@@ -255,7 +256,7 @@ public:
         clearStackInternal (true);
         _tickCounter  = 0;
         _sampleAccum  = 0.0;
-        _lastHostTick = -1;
+        _lastHostTick = kNoTick;
         _lastHostPpq  = -1.0;
         _hostPpqStallCount = 0;
         _lastMidiClock = -1;
@@ -337,7 +338,7 @@ public:
         {
             _lastMode = mode;
             stop();
-            _lastHostTick  = -1;
+            _lastHostTick  = kNoTick;
             _lastHostPpq   = -1.0;
             _hostPpqStallCount = 0;
             _tickCounter   = 0;
@@ -366,7 +367,7 @@ public:
                 {
                     _tickCounter   = 0;
                     _sampleAccum   = 0.0;
-                    _lastHostTick  = -1;
+                    _lastHostTick  = kNoTick;
                     _lastMidiClock = -1;
                     _swingRelatch  = true;
                     if (_startMode == StartMode::TransportStart)
@@ -529,7 +530,7 @@ public:
         juce::SpinLock::ScopedLockType lk (_dataLock);
         _data.pitchLength = static_cast<uint8_t>(juce::jmin<int> (length, SEQ303_STEP_MAX));
     }
-    uint8_t getPitchLength() const { juce::SpinLock::ScopedLockType lk (_dataLock); return _data.pitchLength; }
+    uint8_t getPitchLength() const { return _data.pitchLength; }   // one byte, read in every block: no lock
 
     /** Pitch playhead: the step whose stored pitch the last started note
      *  used (differs from the step position with Pitch Rotate / Pitch
@@ -577,7 +578,7 @@ public:
         juce::SpinLock::ScopedLockType lk (_dataLock);
         _data.stepLength = juce::jlimit<uint8_t> (1, SEQ303_STEP_MAX, length);
     }
-    uint8_t getTrackLength() const { juce::SpinLock::ScopedLockType lk (_dataLock); return _data.stepLength; }
+    uint8_t getTrackLength() const { return _data.stepLength; }   // one byte, read in every block: no lock
 
     /** setMute / getMute — silences note-on output; clears stack when muting */
     void setMute (bool m)
@@ -856,6 +857,61 @@ public:
         std::memcpy (&_data, &src, sizeof (TrackData303));
     }
 
+    // =========================================================================
+    // ── An editor in another process: what it shows and what it has edited ───
+    // =========================================================================
+
+    struct View
+    {
+        StepData303 step[SEQ303_STEP_MAX];
+        bool        recOn { false }, reversePlay { false };
+        uint8_t     recStep { 0 };
+        // the engine's alone
+        bool        running { false }, clockAlive { false };
+        uint8_t     stepLocation { 0 };
+        int8_t      pitchPlayhead { -1 };
+        uint8_t     undoCount { 0 }, redoCount { 0 };
+    };
+
+    View getView() const
+    {
+        View v;
+        {
+            juce::SpinLock::ScopedLockType lk (_dataLock);
+            std::copy (std::begin (_data.step), std::end (_data.step), v.step);
+        }
+        v.recOn         = _recOn.load();
+        v.reversePlay   = _reversePlay.load();
+        v.recStep       = _recStep.load();
+        v.running       = _running.load();
+        v.clockAlive    = _clockAlive.load();
+        v.stepLocation  = _stepLocation.load();
+        v.pitchPlayhead = static_cast<int8_t>(_pitchPlayhead.load());
+        v.undoCount     = static_cast<uint8_t>(_undoCount.load());
+        v.redoCount     = static_cast<uint8_t>(_redoCount.load());
+        return v;
+    }
+
+    /** Replaces the steps whose bit is set in `mask`. */
+    void setSteps (const StepData303 (&steps)[SEQ303_STEP_MAX], uint32_t mask)
+    {
+        juce::SpinLock::ScopedLockType lk (_dataLock);
+        for (int i = 0; i < SEQ303_STEP_MAX; ++i)
+            if ((mask >> i) & 1u)
+                _data.step[i] = steps[i];
+    }
+
+    /** Only for the editor's sequencer, which never runs: shows what the engine does. */
+    void showEngine (const View& v)
+    {
+        _running.store (v.running);
+        _clockAlive.store (v.clockAlive);
+        _stepLocation.store (v.stepLocation);
+        _pitchPlayhead.store (v.pitchPlayhead);
+        _undoCount.store (v.undoCount);
+        _redoCount.store (v.redoCount);
+    }
+
     static constexpr size_t trackDataSize() { return sizeof (TrackData303); }
 
     // =========================================================================
@@ -963,10 +1019,10 @@ private:
             // Resume at the tick after the last host tick: the internal clock
             // fires _tickCounter itself, so leaving it at the last fired host
             // tick would repeat a step boundary once.
-            if (_lastHostTick >= 0)
+            if (_lastHostTick != kNoTick)
             {
-                _tickCounter  = static_cast<uint32_t>(_lastHostTick + 1);
-                _lastHostTick = -1;
+                _tickCounter  = _lastHostTick + 1;
+                _lastHostTick = kNoTick;
                 _sampleAccum  = 0.0;
             }
             _samplesPerTick = std::max (1.0, (_sampleRate * 60.0) / (clockBpm * 96.0));
@@ -1008,7 +1064,7 @@ private:
                 if (tickNow < _lastHostTick)
                 {
                     _lastHostTick = tickNow - 1;
-                    _tickCounter  = static_cast<uint32_t>(tickNow);
+                    _tickCounter  = tickNow;
                     _swingRelatch = true;
                     continue; // re-evaluate the same sampleCursor against the new anchor
                 }
@@ -1026,7 +1082,7 @@ private:
             }
 
             // New tick(s) have started — fire each one
-            int64_t firstNew = _lastHostTick < 0 ? tickNow : _lastHostTick + 1;
+            int64_t firstNew = _lastHostTick == kNoTick ? tickNow : _lastHostTick + 1;
 
             // Runaway position jump (stale _lastHostTick from a previous sync
             // mode, DAW loop-wrap or seek): iterating tens of thousands of stale
@@ -1038,7 +1094,7 @@ private:
             if (tickNow - firstNew >= ticksPerBuffer)
             {
                 _lastHostTick = tickNow - 1;
-                _tickCounter  = static_cast<uint32_t>(tickNow);
+                _tickCounter  = tickNow;
                 _swingRelatch = true;
                 firstNew      = tickNow;
             }
@@ -1047,12 +1103,12 @@ private:
             {
                 // Sample offset of tick t within this buffer
                 const double tickSampleF = (static_cast<double>(t) - tickPosAtStart) * sampPerTick;
-                fireTick (static_cast<uint32_t>(t),
+                fireTick (t,
                           juce::jlimit (0.0, static_cast<double>(numSamples - 1), tickSampleF));
             }
 
             _lastHostTick  = tickNow;
-            _tickCounter   = static_cast<uint32_t>(tickNow);
+            _tickCounter   = tickNow;
 
             // Advance to where the next tick begins
             const double nextTickSampleF = (static_cast<double>(tickNow + 1) - tickPosAtStart) * sampPerTick;
@@ -1096,7 +1152,7 @@ private:
     // At 120 BPM / 44100 Hz that is ~1920 calls/sec instead of 44100/sec.
     // =========================================================================
 
-    inline void fireTick (uint32_t tick, double sampleOffset)
+    inline void fireTick (int64_t tick, double sampleOffset)
     {
         // Note-off stack: check every tick (1-pulse resolution, same as original).
         // Count down before the step fires, so a note started on this tick
@@ -1108,26 +1164,30 @@ private:
         // the whole ticks on the clock and the fraction as a sample offset.
         // Swing is latched per pair of 16ths so a change can't skip or repeat a
         // step, and on (re)start so a start mid-pair uses the current value.
-        const uint32_t step = tick / static_cast<uint32_t>(_ticksPerStep);
-        if (_swingRelatch || tick % (2u * static_cast<uint32_t>(_ticksPerStep)) == 0)
+        const int64_t step = floorDiv (tick, _ticksPerStep);
+        if (_swingRelatch || tick % (2 * _ticksPerStep) == 0)
         {
             _swingLatched = (_swingPercent.load (std::memory_order_relaxed) - 50.0) / 100.0
                             * 2.0 * _ticksPerStep;
             _swingRelatch = false;
         }
         const double delay = swingDelay (step);
-        if (static_cast<int>(tick % static_cast<uint32_t>(_ticksPerStep)) == static_cast<int>(std::floor (delay)))
+        if (floorMod (tick, _ticksPerStep) == static_cast<int>(std::floor (delay)))
             onStep (step, sampleOffset, delay - std::floor (delay));
     }
 
+    // The song position is below 0 in a count-in: the pattern runs up to beat 0 without a jump there
+    static int64_t floorDiv (int64_t a, int b) { return a / b - (a % b < 0 ? 1 : 0); }
+    static int     floorMod (int64_t a, int b) { return static_cast<int>(a % b) + (a % b < 0 ? b : 0); }
+
     // ── onStep — fires once per 16th-note step (every 24 ticks) ──────────────
-    void onStep (uint32_t stepTick, double sampleOffset, double onsetFrac)
+    void onStep (int64_t stepTick, double sampleOffset, double onsetFrac)
     {
         const uint8_t stepLen = _data.stepLength;
 
         // Reverse playback runs last step to first
         const bool    rev     = _reversePlay.load (std::memory_order_relaxed);
-        const uint8_t fwdPos  = static_cast<uint8_t>(stepTick % stepLen);
+        const uint8_t fwdPos  = static_cast<uint8_t>(floorMod (stepTick, stepLen));
         const uint8_t stepPos = rev ? static_cast<uint8_t>(stepLen - 1 - fwdPos) : fwdPos;
         const auto    isTied  = [this] (uint8_t p) { return _data.step[p].rest && _data.step[p].tie; };
 
@@ -1170,7 +1230,7 @@ private:
         const uint8_t lookaheadBound = static_cast<uint8_t>(stepLen);
         const int32_t slideTail      = _slideExtraTicks - (_ticksPerStep - _noteLengthTicks);
         uint8_t       srcPos         = stepPos;
-        uint32_t      endStep        = stepTick;   // clock step the gate ends in
+        int64_t       endStep        = stepTick;   // clock step the gate ends in
         int32_t       tail           = _noteLengthTicks;
         uint8_t       tiedRests      = 0;   // forward: tied rests held by this note
 
@@ -1339,9 +1399,9 @@ private:
      *  Pitch Length on.  The pitch list is the note steps in the active
      *  length, in order; the note steps cycle through its first N entries,
      *  counted from the play position across loops. */
-    int resolvePitchStep (uint32_t stepTick, uint8_t stepLen) const
+    int resolvePitchStep (int64_t stepTick, uint8_t stepLen) const
     {
-        const uint8_t stepPos = static_cast<uint8_t>(stepTick % stepLen);
+        const uint8_t stepPos = static_cast<uint8_t>(floorMod (stepTick, stepLen));
 
         uint8_t noteSteps[SEQ303_STEP_MAX];
         int n = 0, k = 0;
@@ -1353,8 +1413,10 @@ private:
         }
 
         const int     len   = juce::jmin<int> (_data.pitchLength, n);
-        const int64_t index = static_cast<int64_t>(stepTick / stepLen) * n + k;
-        return noteSteps[index % len];
+        if (len <= 0)   // the message thread has just made the last note a rest
+            return stepPos;
+        const int64_t index = floorDiv (stepTick, stepLen) * n + k;
+        return noteSteps[floorMod (index, len)];
     }
 
     inline void emit (const Acid303Event& ev) const
@@ -1363,9 +1425,9 @@ private:
     }
 
     /** Delay of a clock step in ticks: off-beat 16ths are swung. */
-    double swingDelay (uint32_t step) const
+    double swingDelay (int64_t step) const
     {
-        return (step & 1u) ? _swingLatched : 0.0;
+        return (step & 1) ? _swingLatched : 0.0;
     }
 
     /** Queue an event at `sampleOffset` (may fall past this block), or on the
@@ -1657,10 +1719,11 @@ private:
     // _samplesPerTick is written only on the audio thread (see processBlock).
     double                 _samplesPerTick  { 0.0     };   // sampleRate*60 / (bpm*96)
     double                 _sampleAccum     { 0.0     };   // fractional sample accumulator
-    uint32_t               _tickCounter     { 0       };   // monotonic 96-PPQN tick counter
+    int64_t                _tickCounter     { 0       };   // monotonic 96-PPQN tick counter
 
     // Host sync — last 96-PPQN tick seen from AudioPlayHead
-    int64_t                _lastHostTick    { -1 };
+    static constexpr int64_t kNoTick = std::numeric_limits<int64_t>::min();
+    int64_t                _lastHostTick    { kNoTick };   // below 0 in a count-in
     double                 _lastHostPpq     { -1.0 };  // previous host ppq, to spot a stalled position
     int                    _hostPpqStallCount { 0 };   // consecutive buffers with an unchanged ppq
     double                 _hostBpm         { 120.0 }; // host tempo; never overwrites _internalBpm
