@@ -249,6 +249,7 @@ void GuitarMLAmp::settle()
     inGain.reset();
     conditionParam.reset();
     sampleRateCorrectionFilter.reset();
+    dcBlocker.reset();
 
     float data[64];
     float* channels[] { data };

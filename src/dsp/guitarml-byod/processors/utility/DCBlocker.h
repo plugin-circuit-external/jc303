@@ -32,6 +32,8 @@ public:
         filter.prepare (spec);
     }
 
+    void reset() { filter.reset(); }
+
     void processAudio (AudioBuffer<float>& buffer) override
     {
         filter.setCutoffFrequency (*freqHzParam);
