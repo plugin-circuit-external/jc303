@@ -25,6 +25,8 @@ the module and shared between its instances.
   sounds as a new one with the same settings, only that smoothed values already stand at them. The same happens when an output isn't
   finite.
 - Generate, clear and undo also work while the host's audio is off.
+- The silver knob, the switch, the sequencer buttons and the step selector are new pictures, computed by `artwork.py`. The original's don't
+  say where they come from.
 - The font Omegle ("personal use only") of another theme was removed.
 
 ## What differs from the original

@@ -7,7 +7,7 @@ homepage = "https://github.com/midilab/jc303"
 [upstream]
 repository = "https://github.com/midilab/jc303"
 commit = "1bb7e49cd29813db9fdee93659d8de0f42a27743"
-changes = "Built for WebAssembly, with the editor as a separate web module. Overdrive models are loaded outside the audio thread, notes no longer hang when the sequencer or the host stops, and saved patterns stay as they are. Without own overdrive models and CLAP preset discovery."
+changes = "Built for WebAssembly, with the editor as a separate web module. Overdrive models are loaded outside the audio thread, notes no longer hang when the sequencer or the host stops, and saved patterns stay as they are. The silver knob, the switch and the sequencer buttons are drawn anew. Without own overdrive models and CLAP preset discovery."
 
 [[component]]
 name = "JC303: filters, LFO and output network"
@@ -74,7 +74,16 @@ kind = "artwork"
 license = "GPL-3.0-only"
 copyright = ["midilab and contributors"]
 note = "part of the plugin"
-paths = ["src/gui/midilabv2/resources/jc-303-gui.png", "src/gui/midilabv2/resources/jc-303-gui-background.png", "src/gui/midilabv2/resources/knob_large_silver.png", "src/gui/midilabv2/resources/switch.png", "src/gui/midilabv2/resources/sequencer-button1.png", "src/gui/midilabv2/resources/sequencer-button2.png", "src/gui/midilabv2/resources/sequencer_step_selector.png", "src/gui/midilabv2/resources/jc303-mod-knob.png"]
+paths = ["src/gui/midilabv2/resources/jc-303-gui.png", "src/gui/midilabv2/resources/jc-303-gui-background.png", "src/gui/midilabv2/resources/jc303-mod-knob.png"]
+notice = ["wclap/licenses/GPL-3.0.txt"]
+
+[[component]]
+name = "Silver knob, switch and sequencer buttons"
+kind = "artwork"
+license = "GPL-3.0-only"
+copyright = ["JC303 WCLAP port contributors"]
+note = "computed by wclap/artwork.py for this port"
+paths = ["src/gui/midilabv2/resources/knob_large_silver.png", "src/gui/midilabv2/resources/switch.png", "src/gui/midilabv2/resources/sequencer-button1.png", "src/gui/midilabv2/resources/sequencer-button2.png", "src/gui/midilabv2/resources/sequencer_step_selector.png"]
 notice = ["wclap/licenses/GPL-3.0.txt"]
 
 [[component]]

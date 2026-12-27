@@ -34,15 +34,16 @@ struct GuardedPlugin final : JC303
         JC303::processBlock (buffer, midi);
         busy.store (false, std::memory_order_release);
 
+        constexpr auto limit = 99.99999f; // +40 dB. Bridges take 100 and more for a fault and set it to 0
         auto found = false;
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
             auto* samples = buffer.getWritePointer (channel);
             for (int i = 0; i < buffer.getNumSamples(); ++i)
             {
-                if (std::abs (samples[i]) <= 100.0f)
+                if (std::abs (samples[i]) <= limit)
                     continue;
-                samples[i] = std::isfinite (samples[i]) ? std::copysign (100.0f, samples[i]) : 0.0f;
+                samples[i] = std::isfinite (samples[i]) ? std::copysign (limit, samples[i]) : 0.0f;
                 found = true;
             }
         }
