@@ -9,6 +9,7 @@ class GuitarMLAmp
 public:
     void prepareProcessing (double, int) {}
     void processAudioBlock (juce::AudioBuffer<float>&) {}
+    void resetState() {}
     void setDriver (float) {}
     void loadUserModel (int) {}
     void setModelList (juce::Array<juce::File>, juce::StringArray) {}

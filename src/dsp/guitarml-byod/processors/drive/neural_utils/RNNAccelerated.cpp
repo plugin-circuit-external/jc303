@@ -10,6 +10,7 @@
 #endif
 #endif
 
+#include <cstring>
 #include <RTNeural/RTNeural.h>
 #include <math_approx/math_approx.hpp>
 
@@ -85,6 +86,7 @@ void RNNAccelerated<inputSize, hiddenSize, RecurrentLayerType, SRCMode>::prepare
 template <int inputSize, int hiddenSize, int RecurrentLayerType, int SRCMode>
 void RNNAccelerated<inputSize, hiddenSize, RecurrentLayerType, SRCMode>::prepare ([[maybe_unused]] float rnnDelaySamples)
 {
+    delay_length = (int) rnnDelaySamples + 2;
     if constexpr (SRCMode == (int) RTNEURAL_NAMESPACE::SampleRateCorrectionMode::LinInterp)
     {
         internal->model.template get<0>().prepare (rnnDelaySamples);
@@ -96,6 +98,26 @@ template <int inputSize, int hiddenSize, int RecurrentLayerType, int SRCMode>
 void RNNAccelerated<inputSize, hiddenSize, RecurrentLayerType, SRCMode>::reset()
 {
     internal->model.reset();
+}
+
+template <int inputSize, int hiddenSize, int RecurrentLayerType, int SRCMode>
+void RNNAccelerated<inputSize, hiddenSize, RecurrentLayerType, SRCMode>::keepState()
+{
+    std::memcpy (kept_data, internal_data, sizeof (Internal));
+}
+
+template <int inputSize, int hiddenSize, int RecurrentLayerType, int SRCMode>
+void RNNAccelerated<inputSize, hiddenSize, RecurrentLayerType, SRCMode>::recallState()
+{
+    // The bytes hold everything but the delay line. That is on the heap, where it stays until the next prepare(): each pass
+    // writes one value into it.
+    alignas (alignment) float silence[xsimd::batch<float>::size] {};
+    for (int i = 0; i < delay_length; ++i)
+    {
+        std::memcpy (internal_data, kept_data, sizeof (Internal));
+        internal->model.forward (silence);
+    }
+    std::memcpy (internal_data, kept_data, sizeof (Internal));
 }
 
 template <int inputSize, int hiddenSize, int RecurrentLayerType, int SRCMode>

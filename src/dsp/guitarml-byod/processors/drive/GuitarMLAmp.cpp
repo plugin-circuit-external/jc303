@@ -79,6 +79,24 @@ void GuitarMLAmp::prepareModel (Model& model) const
         model.cond.visit ([rnnDelaySamples] (auto& network) { network.prepare (rnnDelaySamples); });
     else
         model.noCond.visit ([rnnDelaySamples] (auto& network) { network.prepare (rnnDelaySamples); });
+
+    // The state at rest, for settle()
+    float data[64], condition[64];
+    std::fill_n (condition, 64, conditionParamPtr->getCurrentValue());
+    const auto rest = [&] (auto& network, auto&& process)
+    {
+        for (int i = 0; i < 5000.0 * processSampleRate / 48000.0; i += 64)
+        {
+            std::fill_n (data, 64, 0.0f);
+            process (network);
+        }
+        network.keepState();
+        network.reset();
+    };
+    if (model.arch == ModelArch::LSTM40Cond)
+        model.cond.visit ([&] (auto& network) { rest (network, [&] (auto& n) { n.process_conditioned ({ data, 64 }, { condition, 64 }, true); }); });
+    else
+        model.noCond.visit ([&] (auto& network) { rest (network, [&] (auto& n) { n.process ({ data, 64 }, true); }); });
 }
 
 void GuitarMLAmp::useActiveModel()
@@ -201,6 +219,8 @@ void GuitarMLAmp::prepare (double sampleRate, int samplesPerBlock)
     conditionParam.prepare (sampleRate, samplesPerBlock);
     conditionParam.setRampLength (0.05);
 
+    needsReset = false;
+    maxBlockSize = samplesPerBlock;
     processSampleRate = sampleRate;
     if (pendingModel != nullptr)
         prepareModel (*pendingModel);
@@ -218,12 +238,59 @@ void GuitarMLAmp::prepare (double sampleRate, int samplesPerBlock)
     }
 }
 
+// The state that prepare() reaches with silence, in much less time: the network starts where it came to rest, a few samples more
+// are for a drive that has changed since. Only the filters after it need long
+void GuitarMLAmp::settle()
+{
+    if (modelArch == ModelArch::LSTM40Cond)
+        activeModel->cond.visit ([] (auto& network) { network.recallState(); });
+    else
+        activeModel->noCond.visit ([] (auto& network) { network.recallState(); });
+    inGain.reset();
+    conditionParam.reset();
+    sampleRateCorrectionFilter.reset();
+
+    float data[64];
+    float* channels[] { data };
+    const auto chunk = jlimit (1, 64, maxBlockSize);
+    AudioBuffer<float> buffer (channels, 1, chunk);
+    const auto networkSamples = 1000.0 * processSampleRate / 48000.0;
+    float rest = 0.0f;
+    for (int i = 0; i < 5000; i += chunk)
+    {
+        if (i < networkSamples)
+        {
+            buffer.clear();
+            if (modelArch == ModelArch::LSTM40NoCond)
+            {
+                activeModel->noCond.visit ([&] (auto& network) { network.process ({ data, (size_t) chunk }, true); });
+            }
+            else
+            {
+                conditionParam.process (chunk);
+                activeModel->cond.visit ([&] (auto& network) { network.process_conditioned ({ data, (size_t) chunk }, { conditionParam.getSmoothedBuffer(), (size_t) chunk }, true); });
+            }
+            rest = data[chunk - 1];
+        }
+        else
+        {
+            std::fill_n (data, chunk, rest);
+        }
+        if (sampleRateCorrectionFilterParam->get())
+            sampleRateCorrectionFilter.processBlock (buffer);
+        dcBlocker.processAudio (buffer);
+    }
+}
+
 void GuitarMLAmp::processAudio (AudioBuffer<float>& buffer)
 {
     {
         const SpinLock::ScopedTryLockType modelChangingLock { modelChangingMutex };
         if (! modelChangingLock.isLocked())
             return;
+
+        if (std::exchange (needsReset, false))
+            settle();
 
         const auto numChannels = 1; //buffer.getNumChannels();
         const auto numSamples = buffer.getNumSamples();

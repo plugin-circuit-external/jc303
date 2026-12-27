@@ -20,7 +20,10 @@ the module and shared between its instances.
 - "Generate" and "Clear" act when they are switched on, not when they go off or a state is loaded: that overwrote the saved pattern. Several
   commands in one block are all done.
 - The sequencer keeps to the beat at song positions below 0 (count-in).
-- "All sound off" (CC 120) and a reset end the notes and clear filters.
+- "All sound off" (CC 120) ends the notes.
+- A reset by the host ends the notes and clears everything that still sounds: envelopes, filters, LFO and overdrive. After it the plugin
+  sounds as a new one with the same settings, only that smoothed values already stand at them. The same happens when an output isn't
+  finite.
 - Generate, clear and undo also work while the host's audio is off.
 - The font Omegle ("personal use only") of another theme was removed.
 

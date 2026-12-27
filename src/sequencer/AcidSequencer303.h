@@ -1451,12 +1451,24 @@ private:
             at = static_cast<int64_t>(std::llround (t));
         }
 
+        // No release lands before its own NoteOn, or the note would hang: a MIDI clock that comes earlier
+        // than the last interval predicted puts later ticks before those that wait here.
+        const auto afterItsNoteOn = [this] (uint8_t key, int64_t time)
+        {
+            for (int i = 0; i < _queueCount; ++i)
+                if (_queue[i].ev.type == Acid303EventType::NoteOn && _queue[i].ev.note == key)
+                    time = std::max (time, _queue[i].at);
+            return time;
+        };
+        if (type == Acid303EventType::NoteOff)
+            at = afterItsNoteOn (note, at);
+
         // A release sent before this NoteOn never lands after it: the longer
         // NoteOff latency would otherwise turn the next note into a slide.
         if (type == Acid303EventType::NoteOn)
             for (int i = 0; i < _queueCount; ++i)
                 if (_queue[i].ev.type == Acid303EventType::NoteOff && _queue[i].at > at)
-                    _queue[i].at = at;
+                    _queue[i].at = std::min (_queue[i].at, afterItsNoteOn (_queue[i].ev.note, at));
 
         Acid303Event ev { type, note, velocity, 0, mute, hammer, reverse, gateSamples };
         if (_queueCount == kQueueSize)

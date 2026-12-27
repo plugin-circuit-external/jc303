@@ -1528,6 +1528,10 @@ void JC303::reset()
 {
     _sequencer.releaseHeldNotes();
     open303Core.reset();
+    guitarML.resetState();
+    overdriveMix.reset();
+    overdriveDisperser.reset();
+    preVcaOverdrive.reset();
 }
 
 void JC303::applySeqCommandsWithoutAudio()

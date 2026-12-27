@@ -141,6 +141,9 @@ namespace dfl
         sides[i].setPhase(nextRandom());
     }
 
+    /** The random phases start over, as in a new instance. */
+    void resetRandom() { rngState = 0x2545F491u; }
+
     //=============================================================================================
 
   protected:

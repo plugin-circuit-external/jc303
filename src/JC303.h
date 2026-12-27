@@ -41,6 +41,8 @@ public:
         active = false;
     }
 
+    void reset() { active = false; }
+
     void setAmount (float newAmount) { amount = newAmount; }
 
     static double cornerFor (float p) { return minCorner * std::pow (maxCorner / minCorner, (double) p); }
@@ -96,6 +98,13 @@ public:
         mix.setMixingRule (juce::dsp::DryWetMixingRule::sin3dB);
         disperser.prepare (sampleRate);
         buffer.setSize (1, Open303::maxBlockSize);
+    }
+
+    void reset()
+    {
+        amp.resetState();
+        mix.reset();
+        disperser.reset();
     }
 
     void process (double* x, int numSamples) override

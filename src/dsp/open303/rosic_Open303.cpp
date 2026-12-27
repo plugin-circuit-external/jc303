@@ -474,14 +474,31 @@ void Open303::allNotesOff()
 
 void Open303::reset()
 {
+  // As after the constructor, with the settings as they are. The oscillators and envelopes that the
+  // next note starts anew (see triggerNote) need nothing here.
+  ampEnv.noteOn(false, 0, 0);     // forgets the level
   allNotesOff();
   rc1.reset();
   rc2.reset();
   resetFilters();
   ampDeClicker.reset();
-  muteMorph          = 0.0;
-  reverseNoteMorph   = 0.0;
+  cutoffSmoother.setState(log2(cutoff));
+  lfo.reset();
+  junoOscillator.resetRandom();
+  randomState        = 0x9E3779B9u;
+  randomModValue     = 0.0;
+  noteAccented       = false;
+  accentGain         = 0.0;
   accentGateSmoothed = 0.0;
+  muteMorph          = 0.0;
+  currentNoteReverse = false;
+  reverseNoteMorph   = 0.0;
+  reverseMeasured    = 0.0;
+  reverseHistPos     = 0;
+  reverseHistCount   = 0;
+  lfoOverdriveMod    = 0.0;
+  currentFilterType  = pendingFilterType;
+  switchGain         = 1.0;
   idle               = true;
 }
 

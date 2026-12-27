@@ -20,6 +20,9 @@ public:
     void prepare (double sampleRate, int samplesPerBlock) override;
     void processAudio (AudioBuffer<float>& buffer) override;
 
+    /** Audio thread: forgets the sound, when it processes the next time. */
+    void resetState() { needsReset = true; }
+
     /* std::unique_ptr<XmlElement> toXML() override;
     void fromXML (XmlElement* xml, const chowdsp::Version& version, bool loadPosition) override;
 
@@ -127,6 +130,9 @@ private:
     };
 
     std::unique_ptr<Model> activeModel;
+    bool needsReset = false;
+    int maxBlockSize = 0;
+    void settle();
 
     DCBlocker dcBlocker;
 

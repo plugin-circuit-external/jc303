@@ -29,6 +29,11 @@ public:
     void prepare (float rnnDelaySamples);
     void reset();
 
+    /** Keeps the state it is in now, for recallState(). Valid until the next prepare(). */
+    void keepState();
+    /** Goes back to that state, without allocating. It must have been at rest: the delay line gets the same value everywhere. */
+    void recallState();
+
     void process (std::span<float> buffer, bool useResiduals = false) noexcept;
     void process_conditioned (std::span<float> buffer, std::span<const float> condition, bool useResiduals = false) noexcept;
 
@@ -39,6 +44,8 @@ private:
     static constexpr size_t max_model_size = 30000;
     static constexpr size_t alignment = 16;
     alignas (alignment) char internal_data[max_model_size] {};
+    alignas (alignment) char kept_data[max_model_size] {};
+    int delay_length = 0;
 };
 } // namespace rnn_sse_arm
 
